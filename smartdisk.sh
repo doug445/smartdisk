@@ -55,10 +55,10 @@ _smartdisk_jq() {
 
     # --- severity: 0 good, 1 warning, 2 critical, "-" plain information ---
     def sev($warn; $bad): if . >= $bad then 2 elif . >= $warn then 1 else 0 end;
-    def counted($label; $n; $warn; $bad; $note):
+    def counted($title; $n; $warn; $bad; $note):
         if $n == null then empty
         else ($n | sev($warn; $bad)) as $s
-        | [$s, $label, (if $n == 0 then "none" else ($n | commas) end), (if $s != 0 then $note else "" end)] end;
+        | [$s, $title, (if $n == 0 then "none" else ($n | commas) end), (if $s != 0 then $note else "" end)] end;
 
     def self_check:
         if .smart_status.passed == true then [0, "SMART self-check", "passed", ""]

@@ -124,16 +124,18 @@ edit_rc() {
     if [ "$(grep -cxF "$BEGIN" "$tmp/old")" != "$(grep -cxF "$END" "$tmp/old")" ]; then
         warn "$f: the smartdisk markers don't match up, leaving the file alone"; return 0
     fi
-    awk -v b="$BEGIN" -v e="$END" '$0 == b {skip = 1} !skip {print} $0 == e {skip = 0}' "$tmp/old" > "$tmp/new"
+    # Only sed and grep here: minimal systems may lack awk, cmp and diff
+    sed "/^$BEGIN\$/,/^$END\$/d" "$tmp/old" > "$tmp/new"
 
     if [ $mode = install ]; then
         if grep -Eq '^[[:space:]]*(alias[[:space:]]+smartdisk=|smartdisk[[:space:]]*\(\)|function[[:space:]]+smartdisk)' "$tmp/new"; then
             say "$f: already defines its own smartdisk, left alone"; return 0
         fi
         if grep -qxF "$BEGIN" "$tmp/old"; then
-            block > "$tmp/block"
-            sed "/^$BEGIN\$/,/^$END\$/!d" "$tmp/old" | cmp -s - "$tmp/block" && { say "$f: already set up"; return 0; }
+            [ "$(sed "/^$BEGIN\$/,/^$END\$/!d" "$tmp/old")" = "$(block)" ] && { say "$f: already set up"; return 0; }
         fi
+        # Don't glue our block onto a last line that has no newline
+        if [ -n "$(tail -c 1 "$tmp/new")" ]; then echo >> "$tmp/new"; fi
         block >> "$tmp/new"
     elif ! grep -qxF "$BEGIN" "$tmp/old"; then
         return 0

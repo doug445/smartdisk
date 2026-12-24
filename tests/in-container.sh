@@ -11,9 +11,9 @@ step "prepare $(. /etc/os-release; echo "$PRETTY_NAME") on $(uname -m)"
     if command -v apt-get;        then apt-get update && apt-get install -y sudo zsh fish
     elif command -v dnf;          then dnf install -y sudo zsh fish
     elif command -v pacman;       then pacman -Syu --noconfirm sudo zsh fish
-    elif command -v zypper;       then zypper -n install sudo zsh fish gawk
+    elif command -v zypper;       then zypper -n install sudo zsh fish
     elif command -v apk;          then apk add sudo zsh fish
-    elif command -v xbps-install; then xbps-install -Syu xbps && xbps-install -Sy sudo zsh fish
+    elif command -v xbps-install; then xbps-install -Syu xbps && xbps-install -Sy sudo zsh fish-shell
     fi
 } > /tmp/prep.log 2>&1 || { tail -20 /tmp/prep.log; exit 1; }
 useradd -m tester 2>/dev/null || adduser -D tester
@@ -24,6 +24,8 @@ chown tester /home/tester/.bashrc /home/tester/.zshrc
 [ -e /root/.bashrc ] || : > /root/.bashrc
 cp /home/tester/.bashrc /tmp/user.orig; cp /root/.bashrc /tmp/root.orig
 as_user() { sudo -u tester -H env SHELL=/bin/bash "$@"; }
+
+same() { [ "$(cksum < "$1")" = "$(cksum < "$2")" ] || { echo "FAIL: $1 differs from $2"; exit 1; }; }
 
 step "install as a normal user"
 as_user sh /src/install.sh > /tmp/install.log 2>&1 || { tail -30 /tmp/install.log; exit 1; }
@@ -52,8 +54,8 @@ bash /src/tests/test.sh
 
 step "uninstall restores the files"
 as_user sh /src/install.sh --uninstall
-cmp /home/tester/.bashrc /tmp/user.orig
-cmp /root/.bashrc /tmp/root.orig
+same /home/tester/.bashrc /tmp/user.orig
+same /root/.bashrc /tmp/root.orig
 [ ! -e /usr/local/lib/smartdisk ]
 [ ! -e /home/tester/.config/fish/functions/smartdisk.fish ]
 
@@ -61,5 +63,5 @@ step "someone else's smartdisk is left alone"
 echo "alias smartdisk='echo mine'" >> /home/tester/.bashrc
 cp /home/tester/.bashrc /tmp/alias.orig
 as_user sh /src/install.sh | grep -q 'already defines its own'
-cmp /home/tester/.bashrc /tmp/alias.orig
+same /home/tester/.bashrc /tmp/alias.orig
 echo "ALL OK"

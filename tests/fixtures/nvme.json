@@ -1,0 +1,5 @@
+{"smartctl":{"version":[7,5],"exit_status":0},"device":{"name":"/dev/fakenvme","type":"nvme","protocol":"NVMe"},
+"model_name":"FAKE NVMe 1TB","nvme_total_capacity":1024209543168,"logical_block_size":512,
+"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},
+"temperature":{"current":45,"op_limit_max":82,"critical_limit_max":85},"power_on_time":{"hours":10423},
+"nvme_smart_health_information_log":{"critical_warning":0,"temperature":45,"available_spare":100,"available_spare_threshold":10,"percentage_used":16,"data_units_written":113671875,"media_errors":0}}

@@ -1,0 +1,4 @@
+{"smartctl":{"version":[7,5],"exit_status":0},"device":{"name":"/dev/fakesas","type":"scsi","protocol":"SCSI"},
+"scsi_model_name":"FAKE SAS 4TB","user_capacity":{"bytes":4000787030016},"rotation_rate":7200,"scsi_transport_protocol":{"name":"SAS (SPL-4)"},
+"smart_support":{"available":true,"enabled":true},"smart_status":{"passed":true},"temperature":{"current":34,"drive_trip":68},"power_on_time":{"hours":43549},
+"scsi_grown_defect_list":3,"scsi_error_counter_log":{"read":{"total_uncorrected_errors":0},"write":{"total_uncorrected_errors":0}}}

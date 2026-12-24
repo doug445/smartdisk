@@ -1,0 +1,28 @@
+name: test
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  distro:
+    name: ${{ matrix.image }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        image:
+          - debian:12
+          - ubuntu:22.04
+          - fedora:latest
+          - alpine:latest
+          - opensuse/tumbleweed:latest
+          - ghcr.io/void-linux/void-glibc-full:latest
+        include:
+          - {arch: x86_64, image: "archlinux:latest"}   # no official aarch64 image
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }} sh /src/tests/in-container.sh

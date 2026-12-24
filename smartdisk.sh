@@ -4,7 +4,18 @@
 #
 # Source this from bash (4+) or zsh to get the smartdisk function, or run it directly.
 # Needs smartctl 7.0+ and jq 1.6+.
-unalias smartdisk 2>/dev/null || true   # an alias of the same name would break the definition
+unalias smartdisk 2>/dev/null || true   # an alias of the same name would hide the function
+
+# The user's aliases get expanded inside functions as they are read, and zsh global aliases
+# (alias -g C=...) even match case labels. Turn them off for this file; restored at the end.
+_smartdisk_aliases=''
+if [ -n "${ZSH_VERSION-}" ]; then
+    [[ -o aliases ]] && _smartdisk_aliases=on
+    unsetopt aliases
+elif shopt -q expand_aliases; then
+    _smartdisk_aliases=on
+    shopt -u expand_aliases
+fi
 
 _smartdisk_ctl() {
     if (( EUID == 0 )); then "$sd_smartctl" "$@"
@@ -321,9 +332,16 @@ Usage: smartdisk [-p | -l] [-d TYPE] [DRIVE...] [-- SMARTCTL-OPTIONS]
 EOF
 }
 
-smartdisk() {
-    # zsh: behave like ksh in here, so arrays and word splitting match bash
-    [ -n "${ZSH_VERSION-}" ] && emulate -L ksh
+# The body is a subshell, ( ) not { }, so the options set here can't leak into the user's shell,
+# even after Ctrl-C. Aliases must stay off while it runs too: both shells read the code inside
+# $(...) again each time.
+smartdisk() (
+    if [ -n "${ZSH_VERSION-}" ]; then
+        emulate -L ksh   # arrays and word splitting like bash
+        unsetopt aliases
+    else
+        shopt -u expand_aliases
+    fi
     local mode=full forced='' sd_plain='' sd_smartctl='' rc=0 ver line dev rec json rows hue bold off
     local try usb rota pcie ok shown kind size model health msg skipped=''
     local -a devs pass queue found
@@ -422,7 +440,12 @@ smartdisk() {
     done
     [[ $mode == pretty ]] && echo
     return $rc
-}
+)
+
+if [ -n "$_smartdisk_aliases" ]; then
+    if [ -n "${ZSH_VERSION-}" ]; then setopt aliases; else shopt -s expand_aliases; fi
+fi
+unset _smartdisk_aliases
 
 # Run directly (the fish function does this): act as a command
 if [ -n "${BASH_VERSION-}" ] && [ "${BASH_SOURCE[0]}" = "$0" ]; then

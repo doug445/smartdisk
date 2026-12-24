@@ -34,11 +34,28 @@ is() {
     [[ $2 == "$3" ]] || { fails=$((fails + 1)); printf 'FAIL [%s] %s: got "%s", wanted "%s"\n' "$sh" "$1" "$2" "$3"; }
 }
 
+hostile='alias cat=oops printf=oops local=oops echo=oops command=oops read=oops sudo=oops;'
+
+# Loading the file must leave the user's own aliases working
+for sh in bash zsh; do
+    command -v $sh >/dev/null || continue
+    [[ $sh == bash ]] && opts=(--norc -O expand_aliases) || opts=(-f)
+    is "aliases still work after loading" "$($sh "${opts[@]}" -c 'alias hi="echo hello"
+. ../smartdisk.sh
+smartdisk --help >/dev/null
+eval hi' 2>&1)" hello
+done
+
 for sh in bash zsh direct; do
     case $sh in
-        bash)   sd() { bash --norc -c '. ../smartdisk.sh; smartdisk "$@"' bash "$@"; } ;;
+        # Loaded with hostile aliases in place, like a real interactive shell might have.
+        bash)   sd() { bash --norc -O expand_aliases -c "$hostile"' alias smartdisk=oops
+                       . ../smartdisk.sh
+                       smartdisk "$@"' bash "$@"; } ;;
         zsh)    command -v zsh >/dev/null || { echo "zsh not installed, skipped"; continue; }
-                sd() { zsh -fc 'alias smartdisk=oops sc=oops; . ../smartdisk.sh; smartdisk "$@"' zsh "$@"; } ;;
+                sd() { zsh -fc "$hostile"' alias smartdisk=oops; alias -g C="| oops" G="| oops" H=oops DRIVE=oops
+                       . ../smartdisk.sh
+                       smartdisk "$@"' zsh "$@"; } ;;
         direct) sd() { bash ../smartdisk.sh "$@"; } ;;
     esac
 

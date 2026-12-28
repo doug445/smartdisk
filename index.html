@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>smartdisk: check the SMART health of every drive on Linux</title>
+<meta name="description" content="One command that checks the SMART health of every drive in a Linux machine: hard drives, SATA SSDs, NVMe, SAS, USB and RAID. For bash, zsh and fish. Finds the smartctl type by itself.">
+<link rel="canonical" href="https://doug445.github.io/smartdisk/">
+<meta name="author" content="William MacKinnon">
+<meta name="theme-color" content="#05060f">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="smartdisk">
+<meta property="og:title" content="smartdisk: SMART health of every drive on Linux">
+<meta property="og:description" content="One command for hard drives, SATA SSDs, NVMe, SAS, USB and RAID, in bash, zsh and fish.">
+<meta property="og:url" content="https://doug445.github.io/smartdisk/">
+<meta property="og:image" content="https://doug445.github.io/smartdisk/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="smartdisk, above a terminal that shows a failing hard drive with 1,975 reallocated sectors">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="name">smartdisk</p>
+    <h1>The SMART health of every drive in your Linux machine</h1>
+    <p class="lede">
+      One command in bash, zsh and fish. It finds your hard drives, SATA SSDs, NVMe, SAS and USB drives
+      and RAID members, works out how <code>smartctl</code> has to talk to each, and tells you which
+      ones to worry about.
+    </p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/doug445/smartdisk">Get it on GitHub</a>
+      <a class="btn" href="https://github.com/doug445/smartdisk/releases/tag/v1.0.0">Release 1.0.0</a>
+      <a class="btn" href="#install">Install</a>
+    </div>
+    <p class="meta">Version 1.0.0, 28 December 2026. Free, MIT license.</p>
+  </div>
+</header>
+
+<main class="wrap">
+
+<h2 id="screens">What it looks like</h2>
+<p>
+  The real output for saved drive reports, on a test system. The user and the &ldquo;Example&rdquo; drives
+  are made up. Click a picture to see it full size.
+</p>
+<figure>
+  <a href="summary.png"><img src="summary.png" width="1924" height="1717" alt="Terminal: smartdisk -p shows an NVMe SSD as HEALTHY, with 84% of its life left, and a hard drive as FAILING, with 1,975 reallocated sectors and 8 pending ones."></a>
+  <figcaption><code>smartdisk -p</code> sums up each drive. Green is good, yellow is worth watching, red is critical.</figcaption>
+</figure>
+<figure>
+  <a href="list.png"><img src="list.png" width="1924" height="457" loading="lazy" alt="Terminal: smartdisk -l lists five drives with their kind, smartctl type, size, model and health. One hard drive has FAILED, the others passed."></a>
+  <figcaption><code>smartdisk -l</code> lists the drives, and whether each passes its own self-check.</figcaption>
+</figure>
+<figure>
+  <a href="health.png"><img src="health.png" width="1924" height="1762" loading="lazy" alt="Terminal: the manual page smartdisk-health explains reallocated sectors, pending sectors, link errors and more, with the limits for yellow and red."></a>
+  <figcaption><code>man smartdisk-health</code> says what each line means, and when it turns yellow or red.</figcaption>
+</figure>
+
+<h2 id="commands">The command</h2>
+<div class="scroll"><table>
+<thead><tr><th>Type</th><th>To get</th></tr></thead>
+<tbody>
+<tr><td><code>smartdisk</code></td><td>The list, then the full <code>smartctl -x</code> report of every drive</td></tr>
+<tr><td><code>smartdisk sda nvme0</code></td><td>The full report of just these drives</td></tr>
+<tr><td><code>smartdisk -p</code></td><td>A short summary in colour: model, connection, health</td></tr>
+<tr><td><code>smartdisk -l</code></td><td>Only the list</td></tr>
+<tr><td><code>smartdisk -d TYPE sda</code></td><td>The full report, with a smartctl type that you choose</td></tr>
+<tr><td><code>smartdisk sda -- -t short</code></td><td>smartctl with your own options, here to start a short self-test</td></tr>
+</tbody>
+</table></div>
+<p>Run it as your normal user; it calls sudo or doas itself. <code>man smartdisk</code> has the rest.</p>
+
+<h2 id="install">Install</h2>
+<pre><code>git clone https://github.com/doug445/smartdisk.git
+sh smartdisk/install.sh</code></pre>
+<figure>
+  <a href="install.png"><img src="install.png" width="1924" height="592" loading="lazy" alt="Terminal: install.sh installs smartmontools and jq, the code and two manual pages, and adds smartdisk to the startup files of bash and zsh."></a>
+  <figcaption>The installer adds what is missing. Run it again to update, or with <code>--uninstall</code> to remove it.</figcaption>
+</figure>
+<p>
+  It works with apt, dnf, yum, pacman, zypper, apk, xbps, eopkg and emerge, on x86_64 and AArch64. On NixOS
+  and read-only systems such as Silverblue and MicroOS it tells you what to add. Every change is tested on
+  Debian, Ubuntu, Fedora, Arch, openSUSE, Alpine and Void.
+</p>
+
+<h2 id="know">Good to know</h2>
+<ul>
+  <li>Without options of your own after <code>--</code>, it only reads. Nothing on a drive is changed.</li>
+  <li>For USB adapters that smartctl does not recognise, it tries only types that are safe to guess. Two that can damage data on the wrong hardware have to be named with <code>-d</code>.</li>
+  <li>Limits that the drive reports are used where there are any. The others are smartdisk's own choice, and the manual lists them.</li>
+  <li>Full reports contain the serial number of the drive. Take it out before you post one.</li>
+</ul>
+<div class="warn">
+  <strong>SMART does not see every failure coming.</strong> A healthy drive still needs a backup.
+</div>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><a href="https://github.com/doug445/smartdisk">Source</a> &middot; <a href="https://github.com/doug445/smartdisk/issues/new/choose">Report a problem</a> &middot; <a href="https://github.com/doug445/smartdisk/security/policy">Security</a> &middot; <a href="https://github.com/doug445/smartdisk/blob/main/LICENSE">MIT license</a></p>
+    <p>&copy; 2026 William MacKinnon &middot; <a href="mailto:spilled-bowline0j@icloud.com">spilled-bowline0j@icloud.com</a></p>
+  </div>
+</footer>
+</body>
+</html>

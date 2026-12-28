@@ -1,4 +1,29 @@
 #!/bin/sh
+#
+# smartdisk - SMART reports for every drive in a Linux machine
+# https://github.com/doug445/smartdisk
+#
+# Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+# SPDX-License-Identifier: MIT
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+#
 # Full installer test. Run as root in a throwaway container with the repo at /src:
 #   podman run --rm --security-opt label=disable -v "$PWD:/src:ro" debian:12 sh /src/tests/in-container.sh
 set -eu
@@ -39,6 +64,19 @@ HOME=/root bash -ic 'smartdisk --help' 2>/dev/null | grep -q '^Usage: smartdisk'
 [ "$(stat -c '%U %a' /usr/local/lib/smartdisk/smartdisk.sh)" = "root 644" ]
 [ "$(stat -c %U /home/tester/.bashrc)" = tester ]
 
+step "man pages are in place"
+for p in man8/smartdisk.8 man7/smartdisk-health.7; do
+    same "/usr/local/share/man/$p" "/src/man/${p#*/}"
+    [ "$(stat -c '%U %a' "/usr/local/share/man/$p")" = "root 644" ]
+done
+
+step "wrong arguments are refused"
+for args in --bogus '--uninstall now'; do
+    # shellcheck disable=SC2086  # a list of words
+    if as_user sh /src/install.sh $args 2>/dev/null; then echo "FAIL: install.sh $args was accepted"; exit 1; fi
+done
+as_user sh /src/install.sh --help | grep -q '^  sh install.sh --uninstall'
+
 step "real smartctl and jq run"
 as_user bash -ic 'smartdisk -l' > /tmp/list.log 2>&1 || true
 grep -E 'DRIVE|No SMART data|no drives' /tmp/list.log
@@ -57,6 +95,8 @@ as_user sh /src/install.sh --uninstall
 same /home/tester/.bashrc /tmp/user.orig
 same /root/.bashrc /tmp/root.orig
 [ ! -e /usr/local/lib/smartdisk ]
+[ ! -e /usr/local/share/man/man8/smartdisk.8 ]
+[ ! -e /usr/local/share/man/man7/smartdisk-health.7 ]
 [ ! -e /home/tester/.config/fish/functions/smartdisk.fish ]
 
 step "someone else's smartdisk is left alone"

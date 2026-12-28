@@ -1,0 +1,192 @@
+.\" smartdisk - https://github.com/doug445/smartdisk
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH SMARTDISK 8 2026-12-28 "smartdisk 1.0.0" "System Administration"
+.SH NAME
+smartdisk \- SMART reports for every drive
+.SH SYNOPSIS
+.B smartdisk
+.RB [ \-p | \-l ]
+.RB [ \-d
+.IR type ]
+.RI [ drive " ...]"
+.RB [ \-\-
+.IR smartctl\-option " ...]"
+.SH DESCRIPTION
+.B smartdisk
+finds the drives in this computer, works out how
+.BR smartctl (8)
+has to talk to each of them, and shows what they report about their health.
+It knows hard drives, SATA SSDs, NVMe and SAS drives, drives behind a USB
+adapter, and RAID members that smartctl can find.
+.PP
+Without options it lists the drives, then prints the full report of each
+.RB ( "smartctl \-x" ).
+.PP
+It is a function of bash, zsh and fish, not a program in the
+.BR PATH .
+Run it as your normal user: it calls
+.BR sudo (8)
+or
+.BR doas (1)
+itself.
+.B "sudo smartdisk"
+does not work, because sudo knows no shell functions.
+.PP
+Reading a report changes nothing on a drive, but it can wake up one that is
+asleep.
+.SH OPTIONS
+.TP
+.I drive
+A drive to report on:
+.BR sda ,
+.BR nvme0 ,
+.IR /dev/sda ,
+or a link such as
+.IR /dev/disk/by\-id/ ....
+For a partition, the disk it is on is used.
+A disk named twice is reported once.
+.TP
+.BR \-p ", " \-\-pretty
+A short summary in colour for each drive: model, connection and health.
+.BR smartdisk\-health (7)
+explains every line of it.
+.TP
+.BR \-l ", " \-\-list
+Only list the drives that can report.
+.TP
+\fB\-d\fR \fItype\fR, \fB\-\-device\fR \fItype\fR, \fB\-\-device=\fItype\fR
+Skip the detection and use this smartctl device type, such as
+.BR sat ,
+.BR scsi ,
+.BR nvme ,
+.B sntjmicron
+or
+.BR megaraid,0 .
+At least one
+.I drive
+is needed with it.
+.TP
+.BI \-\- " smartctl\-option \fR..."
+Run smartctl with these options instead of
+.BR \-x .
+They cannot be combined with
+.B \-p
+or
+.BR \-l .
+Without a
+.IR drive ,
+they are used on every drive.
+.TP
+.BR \-h ", " \-\-help
+Show a short help text.
+.TP
+.BR \-V ", " \-\-version
+Show the version.
+.SH USB ADAPTERS
+smartctl recognises many USB adapters by their ID.
+For the others
+.B smartdisk
+tries the types
+.B sat
+and
+.BR sat,12 ,
+and on drives that are not removable media also
+.BR sntasmedia ,
+.B sntjmicron
+and
+.BR sntrealtek .
+.PP
+.B usbcypress
+and
+.B jmb39x
+are never tried, because they can damage data on the wrong hardware.
+If you are sure that your adapter needs one of them, name it with
+.BR \-d .
+.SH EXIT STATUS
+.TP
+.B 0
+The drives were read.
+With
+.B \-p
+and
+.B \-l
+that is also the status when a drive is failing: read the output.
+.TP
+.B 1
+Wrong options, a missing program, a drive that does not exist or cannot
+report, or no drive that can.
+.PP
+A full report, or one with your own options, also passes on the exit status of
+smartctl, which has a bit for each problem it found.
+For several drives the bits are combined.
+See
+.BR smartctl (8).
+.SH ENVIRONMENT
+.TP
+.B NO_COLOR
+If this is set to anything, no colours are used.
+There are none in a pipe or a file either.
+.SH FILES
+.TP
+.I /usr/local/lib/smartdisk/smartdisk.sh
+The code. It can also be run directly, with
+.BR bash .
+.TP
+.IR ~/.bashrc ", " ~/.zshrc ", " /root/.bashrc
+A marked block of three lines in each loads the code.
+.TP
+.I *.before\-smartdisk
+Copies of these files from before the installer first changed them.
+.TP
+.I ~/.config/fish/functions/smartdisk.fish
+The function for fish. It runs the code with bash.
+.SH NOTES
+.B smartdisk
+needs smartctl 7.0 or later and jq 1.6 or later.
+.PP
+A report contains the serial number of the drive.
+Take it out before you post one.
+.SH EXAMPLES
+How are all my drives?
+.PP
+.RS 4
+.EX
+smartdisk \-p
+.EE
+.RE
+.PP
+The full report of two drives:
+.PP
+.RS 4
+.EX
+smartdisk sda nvme0
+.EE
+.RE
+.PP
+Start a short self\-test, and look at the result a few minutes later:
+.PP
+.RS 4
+.EX
+smartdisk sda \-\- \-t short
+smartdisk \-p sda
+.EE
+.RE
+.PP
+The third drive behind a MegaRAID controller:
+.PP
+.RS 4
+.EX
+smartdisk \-p \-d megaraid,2 sda
+.EE
+.RE
+.SH REPORTING BUGS
+https://github.com/doug445/smartdisk/issues
+.SH AUTHOR
+William MacKinnon <spilled\-bowline0j@icloud.com>
+.SH SEE ALSO
+.BR smartdisk\-health (7),
+.BR smartctl (8),
+.BR smartd (8),
+.BR lsblk (8),
+.BR jq (1)

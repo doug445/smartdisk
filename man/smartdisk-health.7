@@ -1,0 +1,147 @@
+.\" smartdisk - https://github.com/doug445/smartdisk
+.\" Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+.\" SPDX-License-Identifier: MIT
+.TH SMARTDISK\-HEALTH 7 2026-12-28 "smartdisk 1.0.0" "Miscellaneous Information"
+.SH NAME
+smartdisk\-health \- what the lines of smartdisk \-p mean
+.SH DESCRIPTION
+.B "smartdisk \-p"
+shows a summary of each drive.
+This page says where each line comes from and when it turns yellow or red.
+Lines that a drive has no data for are left out.
+.PP
+A limit that the drive itself reports is used where there is one.
+The other limits below were chosen for
+.BR smartdisk (8);
+they are not a standard.
+.SS Marks
+.TP
+.B \[u2714]
+Green: nothing wrong.
+.TP
+.B \[u25B2]
+Yellow: worth watching.
+.TP
+.B \[u2716]
+Red: act on it.
+.TP
+.B \(pc
+Plain information, never a verdict.
+.SS The word after the model
+.TP
+.B HEALTHY
+No line is yellow or red.
+.TP
+.B WARNING
+At least one is yellow.
+.TP
+.B CRITICAL
+At least one is red, though the drive does not say that it is failing.
+.TP
+.B FAILING
+The drive says itself that it is failing.
+.TP
+.B UNKNOWN
+The drive reports nothing that can be judged.
+.PP
+SMART does not see every failure coming.
+A healthy drive still needs a backup.
+.SH ALL DRIVES
+.TP
+.B SMART self\-check
+The verdict of the drive itself, passed or FAILED.
+An NVMe drive also says why.
+If this fails, back up now.
+.TP
+.B Temperature
+Yellow from 50 \(de\&C for a hard drive, 60 \(de\&C for a SATA or SAS SSD and
+70 \(de\&C for an NVMe drive.
+Red from the limit that the drive reports, or 10 \(de\&C above the yellow limit
+if it reports none.
+.TP
+.B Life left
+SSDs only: how much of the writing that the maker rated the drive for is left.
+Yellow from 85 % used, red at 100 % used.
+A drive does not stop there, but it is past what it was built for.
+.TP
+.B Last self\-test
+SATA and NVMe drives: the last test that ran to its end, and how long ago that
+was, counted in time the drive was running.
+Red if it failed.
+Start one with
+.BR "smartdisk sda \-\- \-t short" .
+.TP
+.B Powered on
+The time the drive has been running.
+.TP
+.B Data written
+SSDs, and hard drives that count it.
+Left out for SATA drives that smartctl does not know and that have no standard
+counter, because the unit would be a guess.
+.SH SATA DRIVES
+.TP
+.B Reallocated sectors
+Attribute 5: bad spots that were swapped for spare ones.
+Yellow from 1, red from 50.
+If the number grows, replace the drive.
+.TP
+.B Pending sectors
+Attribute 197: spots that could not be read and are waiting to be remapped.
+Yellow from 1, red from 10.
+.TP
+.B Uncorrectable sectors
+Attribute 198: spots that could not be read in a scan by the drive.
+The data in them is lost.
+Yellow from 1, red from 10.
+.TP
+.B Uncorrected errors
+Attribute 187: reads or writes that the drive could not recover.
+Yellow from 1, red from 10.
+.TP
+.B Spin\-up retries
+Attribute 10, hard drives only: motor or power trouble.
+Yellow from 1, red from 10.
+.TP
+.B Link (CRC) errors
+Attribute 199: data damaged between drive and computer.
+Yellow from 1.
+Usually it is the cable.
+The count never resets, so an old problem that has been solved stays visible:
+only a growing number matters.
+.TP
+.B Head parks
+Attribute 193, hard drives only: how often the heads were parked.
+Yellow from 300,000, which many drives are rated for.
+.TP
+.I "Any other attribute"
+One that has dropped to the minimum its maker has set is shown by name: red for
+FAILING NOW, yellow for \(lqfailed earlier\(rq.
+.SH NVME DRIVES
+.TP
+.B Spare blocks
+Spare capacity that is left to replace worn blocks.
+Red below the minimum that the drive reports, yellow when less than 10 points
+above it.
+.TP
+.B Media errors
+Data that the drive could not recover.
+Yellow from 1, red from 10.
+.SH SAS DRIVES
+.TP
+.B Grown defects
+Bad spots found since the drive was made, and swapped for spare ones.
+Yellow from 1, red from 50.
+.TP
+.B Uncorrected errors
+Reads and writes that the drive could not recover.
+Yellow from 1, red from 10.
+.SH REPORTING BUGS
+https://github.com/doug445/smartdisk/issues
+.PP
+Is a line wrong for your drive?
+The page says which data is needed.
+.SH AUTHOR
+William MacKinnon <spilled\-bowline0j@icloud.com>
+.SH SEE ALSO
+.BR smartdisk (8),
+.BR smartctl (8)

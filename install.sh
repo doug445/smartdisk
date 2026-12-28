@@ -1,4 +1,29 @@
 #!/bin/sh
+#
+# smartdisk - SMART reports for every drive in a Linux machine
+# https://github.com/doug445/smartdisk
+#
+# Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+# SPDX-License-Identifier: MIT
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+#
 # Install the smartdisk function for bash, zsh and fish, for you and for root's bash.
 # Works on any Linux with one of the package managers below; nothing in it depends on
 # the CPU, so x86_64 and aarch64 are the same.
@@ -9,6 +34,8 @@ set -eu
 
 LIB_DIR=/usr/local/lib/smartdisk
 LIB=$LIB_DIR/smartdisk.sh
+MAN_DIR=/usr/local/share/man
+MAN_PAGES='man8/smartdisk.8 man7/smartdisk-health.7'
 BEGIN='# >>> smartdisk >>>'
 END='# <<< smartdisk <<<'
 SRC=$(cd "$(dirname "$0")" && pwd)
@@ -17,11 +44,12 @@ say()  { printf '%s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+[ $# -le 1 ] || die "one option at most (try --help)"
 mode=install
 case ${1-} in
     '') ;;
     --uninstall) mode=uninstall ;;
-    -h|--help) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -h|--help) sed -n '/^# Install the smartdisk/,/^set /s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) die "unknown option $1 (try --help)" ;;
 esac
 [ "$(uname -s)" = Linux ] || die "this installer is for Linux only"
@@ -170,6 +198,7 @@ EOF
 
 if [ $mode = install ]; then
     [ -r "$SRC/smartdisk.sh" ] || die "smartdisk.sh must be next to install.sh"
+    for p in $MAN_PAGES; do [ -r "$SRC/man/${p#*/}" ] || die "man/${p#*/} must be next to install.sh"; done
     install_packages
     check_versions
     # Owned by root, because root's .bashrc loads it
@@ -179,6 +208,13 @@ if [ $mode = install ]; then
     $as_root chmod 755 "$LIB_DIR"
     $as_root chmod 644 "$LIB"
     say "$LIB: installed"
+    for p in $MAN_PAGES; do
+        $as_root sh -c "umask 022; mkdir -p '$MAN_DIR/${p%/*}'"
+        $as_root cp "$SRC/man/${p#*/}" "$MAN_DIR/$p"
+        $as_root chown root:root "$MAN_DIR/$p"
+        $as_root chmod 644 "$MAN_DIR/$p"
+        say "$MAN_DIR/$p: installed"
+    done
 fi
 
 if [ "$(id -u)" != 0 ]; then
@@ -192,6 +228,7 @@ edit_rc ~root/.bashrc root
 if [ $mode = uninstall ]; then
     $as_root rm -f "$LIB"
     if [ -d "$LIB_DIR" ]; then $as_root rmdir "$LIB_DIR" 2>/dev/null || true; fi
+    for p in $MAN_PAGES; do $as_root rm -f "$MAN_DIR/$p"; done
     say "Done. Open a new terminal to finish."
 else
     say "Done. Open a new terminal, then try: smartdisk -p"

@@ -1,4 +1,29 @@
 #!/usr/bin/env bash
+#
+# smartdisk - SMART reports for every drive in a Linux machine
+# https://github.com/doug445/smartdisk
+#
+# Copyright (c) 2026 William MacKinnon <spilled-bowline0j@icloud.com>
+# SPDX-License-Identifier: MIT
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+#
 # smartdisk: SMART reports for every drive (HDD, SATA SSD, NVMe, SAS, USB, RAID).
 # Finds the right smartctl -d type by itself. See: smartdisk --help
 #
@@ -26,8 +51,9 @@ _smartdisk_ctl() {
 
 # Reads smartctl JSON on stdin. $1 is "probe" (one summary row) or "pretty"
 # (H/S/C rows for _smartdisk_pretty). Fields are separated by \x1f.
+# $2 to $5 are what the kernel says: usb, rotational, pcie, bytes.
 _smartdisk_jq() {
-    command jq -r --arg mode "$1" --arg usb "$2" --arg rota "$3" --arg pcie "$4" '
+    command jq -r --arg mode "$1" --arg usb "$2" --arg rota "$3" --arg pcie "$4" --arg bytes "$5" '
     def clean: tostring | gsub("[[:cntrl:]]"; " ") | gsub(" +"; " ") | sub("^ "; "") | sub(" $"; "");
     def row: map(. // "" | clean) | join("\u001f");
     def commas: tostring | [while(length > 0; .[:-3]) | .[-3:]] | reverse | join(",");
@@ -59,7 +85,10 @@ _smartdisk_jq() {
         else (if is_scsi then (.scsi_transport_protocol.name // "SCSI" | if test("SAS") then "SAS" else "SCSI" end) else "SATA" end)
              + (if is_hdd then " HDD" else " SSD" end) end;
     def model: .model_name // .scsi_model_name // ([.vendor // .scsi_vendor, .product // .scsi_product] | map(values) | join(" ") | select(. != "")) // "unknown model";
-    def capacity: .user_capacity.bytes // .nvme_total_capacity // .nvme_namespaces[0].size.bytes;
+    # With several namespaces (every Apple SSD) smartctl gives no size for the NVMe controller.
+    # Not for other drives: behind a RAID controller the kernel only knows the size of the volume.
+    def capacity: .user_capacity.bytes // .nvme_total_capacity // .nvme_namespaces[0].size.bytes
+        // (if is_nvme and $bytes != "" and $bytes != "0" then ($bytes | tonumber) else null end);
     def reports:
         if .smart_support.available != null then .smart_support.available
         else .smart_status.passed != null or .nvme_smart_health_information_log != null end;
@@ -218,20 +247,25 @@ _smartdisk_jq() {
     end'
 }
 
-# Find the -d type a drive answers to: $1 device, $2 type to try first, $3 non-empty = only try $2.
-# Prints: device, type, usb, rotational, pcie, then the probe row, separated by \x1f.
-_smartdisk_probe() {
-    local dev=$1 name sys ctrl speed width try json row best='' usb=0 rota='' pcie='' fixed=0 s=$'\x1f'
-    local -a tries
-    [[ $dev == /dev/bus/* ]] || dev=$(command readlink -f -- "$1" 2>/dev/null) || dev=$1
-    [[ -n $dev ]] || dev=$1
-
-    name=${dev##*/}
-    # A partition was given: use the disk it is on
+# Print the disk behind $1, which may be a partition or a link such as /dev/disk/by-id/...
+_smartdisk_disk() {
+    local dev=$1 name sys
+    [[ $dev == /dev/bus/* ]] || dev=$(command readlink -f -- "$1" 2>/dev/null)
+    dev=${dev:-$1}; name=${dev##*/}
     if [[ -e /sys/class/block/$name/partition ]]; then
         sys=$(command readlink -f "/sys/class/block/$name")
-        sys=${sys%/*}; name=${sys##*/}; dev=/dev/$name
+        sys=${sys%/*}; dev=/dev/${sys##*/}
     fi
+    printf '%s\n' "$dev"
+}
+
+# Find the -d type a drive answers to: $1 device, $2 type to try first, $3 non-empty = only try $2.
+# Prints: device, type, usb, rotational, pcie, bytes, then the probe row, separated by \x1f.
+_smartdisk_probe() {
+    local dev=$1 name sys ctrl speed width try json row best='' usb=0 rota='' pcie='' bytes='' fixed=0 s=$'\x1f'
+    local -a tries
+
+    name=${dev##*/}
     ctrl=$name
     case $name in
         nvme*n[0-9]*) ctrl=${name%n*} ;;
@@ -243,6 +277,8 @@ _smartdisk_probe() {
         read -r rota 2>/dev/null < "$sys/queue/rotational"
         read -r fixed 2>/dev/null < "$sys/removable"
         [[ $fixed == 0 ]] && fixed=1 || fixed=0
+        read -r bytes 2>/dev/null < "$sys/size"
+        [[ -n $bytes ]] && bytes=$(( bytes * 512 ))   # always counted in 512, whatever the sector size
     fi
 
     ctrl=/sys/class/nvme/$ctrl/device
@@ -266,12 +302,12 @@ _smartdisk_probe() {
 
     for try in "${tries[@]}"; do
         json=$(_smartdisk_ctl ${try:+-d "$try"} -i -H -j "$dev" 2>/dev/null)
-        row=$(printf '%s\n' "$json" | _smartdisk_jq probe "$usb" "$rota" "$pcie" 2>/dev/null)
+        row=$(printf '%s\n' "$json" | _smartdisk_jq probe "$usb" "$rota" "$pcie" "$bytes" 2>/dev/null)
         [[ -n $row ]] || continue
-        [[ -z $best || $row == 1* ]] && best=$try$s$usb$s$rota$s$pcie$s$row
+        [[ -z $best || $row == 1* ]] && best=$try$s$usb$s$rota$s$pcie$s$bytes$s$row
         [[ $row == 1* ]] && break
     done
-    printf '%s\n' "$dev$s${best:-$s$s$s$s0$s$s$s$s$s$s}"
+    printf '%s\n' "$dev$s${best:-$s$s$s$s${s}0$s$s$s$s$s$s}"
 }
 
 # Every drive as "device type", from smartctl's scan plus any real disk the scan missed.
@@ -327,8 +363,13 @@ Usage: smartdisk [-p | -l] [-d TYPE] [DRIVE...] [-- SMARTCTL-OPTIONS]
   smartdisk -p, --pretty      short colour summary: model, specs, health
   smartdisk -l, --list        only list the drives that can report
   smartdisk -d TYPE DRIVE     skip detection and use this smartctl type
-                              (sat, scsi, nvme, sntjmicron, megaraid,0 ...)
+                              (sat, scsi, nvme, sntjmicron, megaraid,0 ...);
+                              --device TYPE is the same
   smartdisk sda -- -t short   run smartctl with your own options instead of -x
+  smartdisk -h, --help        this text
+  smartdisk -V, --version     the version
+
+More: man smartdisk; what the lines of -p mean: man smartdisk-health
 EOF
 }
 
@@ -340,10 +381,13 @@ smartdisk() (
         emulate -L ksh   # arrays and word splitting like bash
         unsetopt aliases
     else
-        shopt -u expand_aliases
+        shopt -u expand_aliases failglob
+        set +f
     fi
+    set +eu   # smartctl exits with a status bit for every problem it finds; that is no reason to stop
+    IFS=$' \t\n'
     local mode=full forced='' sd_plain='' sd_smartctl='' rc=0 ver line dev rec json rows hue bold off
-    local try usb rota pcie ok shown kind size model health msg skipped=''
+    local seen=' ' try usb rota pcie bytes ok shown kind size model health msg skipped=''
     local -a devs pass queue found
     devs=() pass=() queue=() found=()
     [[ -t 1 && -z ${NO_COLOR-} ]] || sd_plain=1
@@ -354,10 +398,13 @@ smartdisk() (
             -l|--list)   mode=list ;;
             -d|--device) [[ -n ${2-} ]] || { echo "smartdisk: $1 needs a type, e.g. -d sat" >&2; return 1; }
                          forced=$2; shift ;;
-            --device=*)  forced=${1#*=} ;;
+            --device=?*) forced=${1#*=} ;;
+            --device=)   echo "smartdisk: --device= needs a type, e.g. --device=sat" >&2; return 1 ;;
             -h|--help)   _smartdisk_help; return 0 ;;
+            -V|--version) echo "smartdisk 1.0.0"; return 0 ;;
             --)          shift; pass=("$@"); break ;;
             -*)          echo "smartdisk: unknown option $1 (smartctl options go after --; see --help)" >&2; return 1 ;;
+            '')          echo "smartdisk: empty drive name" >&2; return 1 ;;
             *)           devs+=("$1") ;;
         esac
         shift
@@ -370,7 +417,9 @@ smartdisk() (
     fi
 
     # Debian and others keep smartctl in sbin, which normal users don't have in PATH
-    sd_smartctl=$(PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"; command -v smartctl)
+    # Only the program will do: "command -v" also finds an alias or a function of that name.
+    sd_smartctl=$(PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
+        if [ -n "${ZSH_VERSION-}" ]; then whence -p smartctl; else type -P smartctl; fi)
     [[ $sd_smartctl == /* ]] || { echo "smartdisk: smartctl is not installed (package: smartmontools)" >&2; return 1; }
     command -v jq >/dev/null 2>&1 || { echo "smartdisk: jq is not installed" >&2; return 1; }
     # Asks for the password once, up front
@@ -385,6 +434,9 @@ smartdisk() (
         for dev in "${devs[@]}"; do
             [[ $dev == /* ]] || dev=/dev/$dev
             [[ -e $dev || $dev == /dev/bus/* ]] || { echo "smartdisk: no such drive: $dev" >&2; rc=1; continue; }
+            dev=$(_smartdisk_disk "$dev")
+            [[ $seen == *" $dev "* ]] && continue   # named twice, or two partitions of one disk
+            seen="$seen$dev "
             queue+=("$dev $forced")
         done
     else
@@ -394,7 +446,7 @@ smartdisk() (
     fi
     for line in "${queue[@]}"; do
         rec=$(_smartdisk_probe "${line%% *}" "${line#* }" "$forced")
-        IFS=$'\x1f' read -r dev try usb rota pcie ok shown kind size model health msg <<< "$rec"
+        IFS=$'\x1f' read -r dev try usb rota pcie bytes ok shown kind size model health msg <<< "$rec"
         if [[ $ok == 1 ]]; then
             found+=("$rec")
         else
@@ -409,7 +461,7 @@ smartdisk() (
         [[ -n $sd_plain ]] && bold='' off=''
         printf '%s%-14s %-16s %-12s %-9s %-30s %s%s\n' "$bold" DRIVE KIND "-d TYPE" SIZE MODEL HEALTH "$off"
         for rec in "${found[@]}"; do
-            IFS=$'\x1f' read -r dev try usb rota pcie ok shown kind size model health msg <<< "$rec"
+            IFS=$'\x1f' read -r dev try usb rota pcie bytes ok shown kind size model health msg <<< "$rec"
             case $health in passed) hue=$'\e[32m' ;; FAILED) hue=$'\e[1;31m' ;; *) hue=$'\e[33m' ;; esac
             [[ -n $sd_plain ]] && hue=''
             printf '%-14s %-16s %-12s %-9s %-30s %s\n' "$dev" "$kind" "${try:-$shown}" "$size" "$model" "$hue$health$off"
@@ -425,10 +477,10 @@ smartdisk() (
     # --- report ---
     [[ ${#pass[@]} -gt 0 ]] || pass=(-x)
     for rec in "${found[@]}"; do
-        IFS=$'\x1f' read -r dev try usb rota pcie ok shown kind size model health msg <<< "$rec"
+        IFS=$'\x1f' read -r dev try usb rota pcie bytes ok shown kind size model health msg <<< "$rec"
         if [[ $mode == pretty ]]; then
             json=$(_smartdisk_ctl ${try:+-d "$try"} -x -j "$dev" 2>/dev/null)
-            if rows=$(printf '%s\n' "$json" | _smartdisk_jq pretty "$usb" "$rota" "$pcie") && [[ -n $rows ]]; then
+            if rows=$(printf '%s\n' "$json" | _smartdisk_jq pretty "$usb" "$rota" "$pcie" "$bytes") && [[ -n $rows ]]; then
                 printf '%s\n' "$rows" | _smartdisk_pretty "$dev"
             else
                 echo "smartdisk: could not read $dev" >&2; rc=1

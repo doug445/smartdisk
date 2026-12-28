@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/doug445/smartdisk/security/advisories/new
+    about: Please do not open a public issue. This form is private.
+  - name: What does this line mean?
+    url: https://github.com/doug445/smartdisk/blob/main/man/smartdisk-health.7
+    about: "man smartdisk-health explains every line of smartdisk -p, and when it turns yellow or red."

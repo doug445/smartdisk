@@ -1,0 +1,30 @@
+name: Tested with my drive
+description: Say whether it works with your drive, adapter or RAID controller. SAS and RAID reports are especially welcome.
+title: "[tested] "
+body:
+  - type: input
+    id: drive
+    attributes:
+      label: Drive, and adapter or controller
+      placeholder: "Seagate Exos X16 behind a Dell PERC H730"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and smartctl version
+      placeholder: "Debian 13, smartctl 7.4"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of smartdisk -l and smartdisk -p
+      description: Neither shows the serial number.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything that is wrong or missing

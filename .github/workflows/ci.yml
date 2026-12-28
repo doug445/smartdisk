@@ -1,0 +1,58 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          shellcheck -x smartdisk.sh install.sh tests/*.sh
+      - name: man pages
+        run: |
+          command -v groff lexgrog || { sudo apt-get update -q; sudo apt-get install -y -q groff man-db; }
+          bash tests/man-test.sh
+      - name: every script carries its license
+        run: |
+          missing=$(git ls-files '*.sh' man | xargs grep -L 'SPDX-License-Identifier: MIT') || true
+          echo "without a license header: ${missing:-none}"
+          test -z "${missing}"
+      - name: no serial numbers in the fixtures
+        run: |
+          if grep -nE '"(serial_number|wwn|logical_unit_id|eui64|nguid)"' tests/fixtures/*.json; then exit 1; fi
+
+  distro:
+    name: ${{ matrix.image }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        image:
+          - debian:12
+          - ubuntu:22.04
+          - fedora:latest
+          - alpine:latest
+          - opensuse/tumbleweed:latest
+          - ghcr.io/void-linux/void-glibc-full:latest
+        include:
+          - {arch: x86_64, image: "archlinux:latest"}   # no official aarch64 image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/src:ro" "$IMAGE" sh /src/tests/in-container.sh
+        env:
+          IMAGE: ${{ matrix.image }}
